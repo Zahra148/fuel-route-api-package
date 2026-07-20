@@ -13,3 +13,4 @@ gunicorn>=22.0,<24.0
 pytest>=8.0,<10.0
 pytest-django>=4.8,<5.0
 responses>=0.25,<1.0
+scipy>=1.11,<2.0   # used only by tests: independent LP solver to validate optimizer optimality
