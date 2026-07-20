@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Fuel Route Map</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<style>
+  html, body { height: 100%; margin: 0; font-family: -apple-system, Helvetica, Arial, sans-serif; }
+  #map { height: 100%; width: 100%; }
+  .panel {
+    position: absolute; top: 12px; right: 12px; z-index: 1000;
+    background: white; padding: 14px 16px; border-radius: 8px;
+    box-shadow: 0 2px 10px rgba(0,0,0,0.25); max-width: 300px; font-size: 14px;
+  }
+  .panel h3 { margin: 0 0 6px; font-size: 15px; }
+  .panel .row { display: flex; justify-content: space-between; margin: 3px 0; }
+  .panel .label { color: #555; }
+  .error { color: #b00020; padding: 20px; font-family: sans-serif; }
+  form.search { position: absolute; top: 12px; left: 12px; z-index: 1000; background: white;
+    padding: 10px; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.25); }
+  form.search input { padding: 6px 8px; margin-right: 4px; border: 1px solid #ccc; border-radius: 4px; }
+  form.search button { padding: 6px 12px; border: none; background: #2563eb; color: white; border-radius: 4px; cursor: pointer; }
+</style>
+</head>
+<body>
+
+{% if error %}
+  <div class="error"><strong>Error:</strong> {{ error }}</div>
+{% elif has_result %}
+  <div id="map"></div>
+  <div class="panel">
+    <h3>{{ start_label }} &rarr; {{ finish_label }}</h3>
+    <div class="row"><span class="label">Distance</span><span>{{ distance_miles }} mi</span></div>
+    <div class="row"><span class="label">Drive time</span><span>{{ duration_hours }} hr</span></div>
+    <div class="row"><span class="label">Fuel needed</span><span>{{ total_gallons_needed }} gal</span></div>
+    <div class="row"><span class="label">Est. fuel cost</span><span>${{ total_fuel_cost_usd }}</span></div>
+    <div class="row"><span class="label">Stops</span><span>{{ stop_count }}</span></div>
+  </div>
+{% else %}
+  <div class="error" style="color:#555;">Enter a start and finish location below to plan a route.</div>
+{% endif %}
+
+<form class="search" method="get">
+  <input type="text" name="start" placeholder="Start (e.g. Chicago, IL)" value="{{ start_query|default:'' }}">
+  <input type="text" name="finish" placeholder="Finish (e.g. Denver, CO)" value="{{ finish_query|default:'' }}">
+  <button type="submit">Plan Route</button>
+</form>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+{% if has_result %}
+  const routeGeoJSON = {{ route_geometry_json|safe }};
+  const stops = {{ stops_json|safe }};
+  const startCoord = [{{ start_lat }}, {{ start_lng }}];
+  const finishCoord = [{{ finish_lat }}, {{ finish_lng }}];
+
+  const map = L.map('map');
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19,
+    attribution: '&copy; OpenStreetMap contributors'
+  }).addTo(map);
+
+  const routeLine = L.geoJSON(routeGeoJSON, { style: { color: '#2563eb', weight: 4 } }).addTo(map);
+  map.fitBounds(routeLine.getBounds(), { padding: [30, 30] });
+
+  L.marker(startCoord).addTo(map).bindPopup('<b>Start</b><br>{{ start_label|escapejs }}');
+  L.marker(finishCoord).addTo(map).bindPopup('<b>Finish</b><br>{{ finish_label|escapejs }}');
+
+  stops.forEach(function (s, i) {
+    L.circleMarker([s.lat, s.lng], { radius: 9, color: '#16a34a', fillColor: '#22c55e', fillOpacity: 0.9 })
+      .addTo(map)
+      .bindPopup(
+        '<b>Stop ' + (i + 1) + ': ' + s.name + '</b><br>' +
+        s.city + ', ' + s.state + '<br>' +
+        'Mile ' + s.mile_marker + ' &middot; $' + s.price_per_gallon + '/gal<br>' +
+        'Buy ' + s.gallons_purchased + ' gal &middot; $' + s.cost_usd
+      );
+  });
+{% endif %}
+</script>
+</body>
+</html>
