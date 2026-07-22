@@ -17,6 +17,13 @@
   .panel h3 { margin: 0 0 6px; font-size: 15px; }
   .panel .row { display: flex; justify-content: space-between; margin: 3px 0; }
   .panel .label { color: #555; }
+  .panel .row.stat { cursor: pointer; }
+  .panel .row.stat:hover { background: #f3f4f6; border-radius: 4px; }
+  .panel .explain {
+    display: none; font-size: 12px; color: #444; background: #f9fafb;
+    border-left: 3px solid #2563eb; padding: 6px 8px; margin: 2px 0 8px; border-radius: 4px;
+  }
+  .panel .explain.open { display: block; }
   .error { color: #b00020; padding: 20px; font-family: sans-serif; margin-top: 70px; }
   form.search { position: absolute; top: 12px; left: 12px; z-index: 1000; background: white;
     padding: 10px; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.25); }
@@ -40,14 +47,41 @@
   <div id="map"></div>
   <div class="panel">
     <h3>{{ start_label }} &rarr; {{ finish_label }}</h3>
-    <div class="row"><span class="label">Distance</span><span>{{ distance_miles }} mi</span></div>
-    <div class="row"><span class="label">Drive time</span><span>{{ duration_hours }} hr</span></div>
-    <div class="row"><span class="label">Fuel needed</span><span>{{ total_gallons_needed }} gal</span></div>
-    <div class="row"><span class="label">Est. fuel cost</span><span>${{ total_fuel_cost_usd }}</span></div>
-    <div class="row"><span class="label">Stops</span><span>{{ stop_count }}</span></div>
+
+    <div class="row stat" data-explain="explain-distance">
+      <span class="label">Distance</span><span>{{ distance_miles }} mi</span>
+    </div>
+    <div class="explain" id="explain-distance">Pulled directly from the one routing-API call — the total driving distance for this route.</div>
+
+    <div class="row stat" data-explain="explain-duration">
+      <span class="label">Drive time</span><span>{{ duration_hours }} hr</span>
+    </div>
+    <div class="explain" id="explain-duration">Also from the routing API — its estimated driving duration for the route.</div>
+
+    <div class="row stat" data-explain="explain-fuel-needed">
+      <span class="label">Fuel needed</span><span>{{ total_gallons_needed }} gal</span>
+    </div>
+    <div class="explain" id="explain-fuel-needed">Distance ÷ mpg = total fuel the trip burns: {{ distance_miles }} mi ÷ 10 mpg.</div>
+
+    <div class="row stat" data-explain="explain-cost">
+      <span class="label">Est. fuel cost</span><span>${{ total_fuel_cost_usd }}</span>
+    </div>
+    <div class="explain" id="explain-cost">Sum of (gallons bought × price/gal) at every stop the optimizer picked below.</div>
+
+    <div class="row stat" data-explain="explain-stops">
+      <span class="label">Stops</span><span>{{ stop_count }}</span>
+    </div>
+    <div class="explain" id="explain-stops">Number of refuel stops chosen by the greedy cheapest-price algorithm, given a 500-mile range.</div>
   </div>
   <div class="results">
     <h2>Fuel stops ({{ stop_count }})</h2>
+
+    <div style="display:flex; gap:24px; margin-bottom:12px; font-size:14px; color:#333;">
+      <div><span style="color:#888;">Distance:</span> <strong>{{ distance_miles }} mi</strong></div>
+      <div><span style="color:#888;">Drive time:</span> <strong>{{ duration_hours }} hr</strong></div>
+      <div><span style="color:#888;">Fuel needed:</span> <strong>{{ total_gallons_needed }} gal</strong></div>
+    </div>
+
     {% if stops %}
     <table>
       <thead>
@@ -70,11 +104,12 @@
         {% endfor %}
       </tbody>
       <tfoot>
-        <tr>
-          <td colspan="6">Total fuel cost</td>
-          <td>${{ total_fuel_cost_usd }}</td>
-        </tr>
-      </tfoot>
+  <tr>
+    <td colspan="5">Totals</td>
+    <td>{{ total_gallons_purchased }} gal</td>
+    <td>${{ total_fuel_cost_usd }}</td>
+  </tr>
+</tfoot>
     </table>
     {% else %}
       <p class="empty">Trip fits within a single tank -- no refueling stop is required en route.</p>
@@ -91,18 +126,37 @@
 </form>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+{% if has_result %}
+  {{ route_geometry|json_script:"route-data" }}
+  {{ stops_data|json_script:"stops-data" }}
+{% endif %}
+
 <script>
 {% if has_result %}
-  const routeGeoJSON = {{ route_geometry_json|safe }};
-  const stops = {{ stops_json|safe }};
+  const routeGeoJSON = JSON.parse(document.getElementById('route-data').textContent);
+  const stops = JSON.parse(document.getElementById('stops-data').textContent);
   const startCoord = [{{ start_lat }}, {{ start_lng }}];
   const finishCoord = [{{ finish_lat }}, {{ finish_lng }}];
 
-  const map = L.map('map');
+  const map = L.map('map', { zoomControl: false });
   L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
     maxZoom: 19,
     attribution: '&copy; OpenStreetMap contributors'
   }).addTo(map);
+  L.control.zoom({ position: 'bottomleft' }).addTo(map);
+
+  document.querySelectorAll('.panel .row.stat').forEach(function (row) {
+    row.addEventListener('click', function (e) {
+      e.stopPropagation();
+      const el = document.getElementById(row.getAttribute('data-explain'));
+      const wasOpen = el.classList.contains('open');
+      document.querySelectorAll('.panel .explain.open').forEach(x => x.classList.remove('open'));
+      if (!wasOpen) el.classList.add('open');
+    });
+  });
+  document.addEventListener('click', function () {
+    document.querySelectorAll('.panel .explain.open').forEach(x => x.classList.remove('open'));
+  });
 
   const routeLine = L.geoJSON(routeGeoJSON, { style: { color: '#2563eb', weight: 4 } }).addTo(map);
   map.fitBounds(routeLine.getBounds(), { padding: [30, 30] });

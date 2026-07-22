@@ -80,10 +80,11 @@ def map_view(request):
         "distance_miles": result["distance_miles"],
         "duration_hours": result["duration_hours"],
         "total_gallons_needed": fuel_plan.get("total_gallons_needed", "-"),
+        "total_gallons_purchased": fuel_plan.get("total_gallons_purchased", "-"),
         "total_fuel_cost_usd": fuel_plan.get("total_fuel_cost_usd", "-"),
         "stop_count": len(fuel_plan.get("stops", [])),
         "stops": fuel_plan.get("stops", []),
-        "route_geometry_json": json.dumps(result["route_geometry"]),
-        "stops_json": json.dumps(fuel_plan.get("stops", [])),
+        "route_geometry": result["route_geometry"],       # raw object, not pre-dumped
+        "stops_data": fuel_plan.get("stops", []),          # raw object, not pre-dumped
     }
     return render(request, "routing/map.html", context)
