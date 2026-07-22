@@ -82,6 +82,7 @@ def map_view(request):
         "total_gallons_needed": fuel_plan.get("total_gallons_needed", "-"),
         "total_fuel_cost_usd": fuel_plan.get("total_fuel_cost_usd", "-"),
         "stop_count": len(fuel_plan.get("stops", [])),
+        "stops": fuel_plan.get("stops", []),
         "route_geometry_json": json.dumps(result["route_geometry"]),
         "stops_json": json.dumps(fuel_plan.get("stops", [])),
     }

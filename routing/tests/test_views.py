@@ -143,6 +143,10 @@ def test_map_view_missing_one_field_shows_error():
 @pytest.mark.django_db
 @responses.activate
 def test_map_view_renders_route_on_success():
+    FuelStation.objects.create(
+        opis_id=1, name="Test Fuel Stop", address="", city="Midway", state="IL",
+        price_per_gallon="2.50", latitude=40.0, longitude=-88.0,
+    )
     _mock_geocode("Chicago, IL", 40.0, -90.0)
     _mock_geocode("Indianapolis, IN", 40.0, -85.0)
     route_coords = [(40.0, -90.0 + i * 0.05) for i in range(101)]
@@ -153,3 +157,29 @@ def test_map_view_renders_route_on_success():
     assert resp.status_code == 200
     assert b"L.geoJSON" in resp.content
     assert b"Enter a start" not in resp.content
+    # trip is under 500mi range -> no stop needed, table should show the empty-state message
+    assert b"no refueling stop is required" in resp.content
+
+
+@pytest.mark.django_db
+@responses.activate
+def test_map_view_results_table_shows_real_station_data_for_long_trip():
+    FuelStation.objects.create(
+        opis_id=1, name="Cheap Gas Stop", address="", city="Midway", state="IL",
+        price_per_gallon="2.50", latitude=40.0, longitude=-93.0,
+    )
+    _mock_geocode("PointX", 40.0, -90.0)
+    _mock_geocode("PointY", 40.0, -100.0)
+    route_coords = [(40.0, -90.0 - i * 0.1) for i in range(101)]  # heads west, ~600mi
+    _mock_route(40.0, -90.0, 40.0, -100.0, distance_miles=600.0, coords=route_coords)
+
+    client = APIClient()
+    resp = client.get("/map/", {"start": "PointX", "finish": "PointY"})
+    assert resp.status_code == 200
+    body = resp.content.decode()
+    # the station's real name/city must appear in the rendered HTML table
+    assert "Cheap Gas Stop" in body
+    assert "Midway, IL" in body
+    # and the JS pin data must use the correct nested "station" key, not a flat one
+    assert "s.station.lat" in body
+    assert "s.station.name" in body
