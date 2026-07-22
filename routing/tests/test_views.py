@@ -16,10 +16,13 @@ def clear_cache():
 def _mock_geocode(query, lat, lon, display_name=None):
     responses.add(
         responses.GET,
-        "https://nominatim.openstreetmap.org/search",
-        json=[{"display_name": display_name or query, "lat": str(lat), "lon": str(lon)}],
+        "https://photon.komoot.io/api/",
+        json={"type": "FeatureCollection", "features": [{
+            "type": "Feature",
+            "properties": {"name": display_name or query, "state": "", "country": "United States", "countrycode": "US"},
+            "geometry": {"type": "Point", "coordinates": [lon, lat]},
+        }]},
         status=200,
-        match=[responses.matchers.query_param_matcher({"q": query, "format": "jsonv2", "limit": "1", "countrycodes": "us"})],
     )
 
 

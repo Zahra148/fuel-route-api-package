@@ -1,9 +1,11 @@
 """
 Geocoding: turn a free-text location ("Los Angeles, CA") into coordinates.
 
-Uses OpenStreetMap's Nominatim search API -- free, no API key required. Per
-Nominatim's usage policy we send a descriptive User-Agent and cache results
-so the same address is never looked up twice.
+Uses Photon (https://photon.komoot.io) -- a free, no-API-key geocoder built
+on OpenStreetMap data, run by Komoot. Chosen as an alternative to Nominatim
+after Nominatim's public server started rejecting requests from some
+networks/regions. Results are cached so the same address is never looked up
+twice.
 """
 import hashlib
 import logging
@@ -28,7 +30,12 @@ class GeocodeResult:
         return {"query": self.query, "display_name": self.display_name, "lat": self.lat, "lng": self.lng}
 
 
-def geocode(location_text, *, country_codes="us", session=None):
+def _display_name(properties):
+    parts = [properties.get("name"), properties.get("state"), properties.get("country")]
+    return ", ".join(p for p in parts if p)
+
+
+def geocode(location_text, *, country_code="us", session=None):
     """
     Resolve free-text `location_text` to a GeocodeResult.
     Raises GeocodingError if the location can't be resolved.
@@ -37,26 +44,22 @@ def geocode(location_text, *, country_codes="us", session=None):
     same address make zero external calls.
     """
     normalized = " ".join(location_text.strip().split()).lower()
-    digest = hashlib.sha256(f"{country_codes}:{normalized}".encode()).hexdigest()
+    digest = hashlib.sha256(f"{country_code}:{normalized}".encode()).hexdigest()
     cache_key = f"geocode:{digest}"
     cached = cache.get(cache_key)
     if cached is not None:
         return GeocodeResult(**cached)
 
-    params = {
-        "q": location_text,
-        "format": "jsonv2",
-        "limit": 1,
-    }
-    if country_codes:
-        params["countrycodes"] = country_codes
-
+    # Ask for a few results, not just 1, so we can filter to a US match --
+    # Photon is a global geocoder (unlike Nominatim's countrycodes param,
+    # it has no reliable server-side country filter for the free endpoint).
+    params = {"q": location_text, "limit": 5}
     headers = {"User-Agent": settings.MAP_HTTP_USER_AGENT}
 
     http = session or requests
     try:
         resp = http.get(
-            f"{settings.NOMINATIM_BASE_URL}/search",
+            settings.PHOTON_BASE_URL,
             params=params,
             headers=headers,
             timeout=settings.MAP_HTTP_TIMEOUT_SECONDS,
@@ -67,18 +70,24 @@ def geocode(location_text, *, country_codes="us", session=None):
         logger.warning("Geocoding request failed for %r: %s", location_text, exc)
         raise GeocodingError(f"Could not reach geocoding service to resolve '{location_text}'.") from exc
 
-    if not data:
+    features = data.get("features", [])
+    if country_code:
+        us_features = [f for f in features if f.get("properties", {}).get("countrycode", "").lower() == country_code]
+        features = us_features or features  # fall back to any match rather than erroring outright
+
+    if not features:
         raise GeocodingError(
             f"Could not find a location matching '{location_text}'. "
             "Try a more specific address, or 'City, State'."
         )
 
-    match = data[0]
+    match = features[0]
+    lon, lat = match["geometry"]["coordinates"]
     result = GeocodeResult(
         query=location_text,
-        display_name=match.get("display_name", location_text),
-        lat=float(match["lat"]),
-        lng=float(match["lon"]),
+        display_name=_display_name(match.get("properties", {})) or location_text,
+        lat=float(lat),
+        lng=float(lon),
     )
     cache.set(cache_key, result.as_dict(), settings.GEOCODE_CACHE_TTL_SECONDS)
     return result

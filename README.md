@@ -129,7 +129,7 @@ routing/
   views.py                  RoutePlanView (the API), map_view (bonus HTML demo)
   exceptions.py              Clean JSON error responses for expected failures
   services/
-    geocoding.py             Nominatim wrapper (address -> lat/lng), cached
+    geocoding.py             Photon wrapper (address -> lat/lng), cached
     directions.py             OSRM wrapper (two points -> route geometry/distance)
     route_matcher.py           Projects fuel stations onto the route -> mile markers
     fuel_optimizer.py           The core cost-minimization algorithm (pure, no I/O)
@@ -248,7 +248,7 @@ rather than crashing or silently returning a wrong answer.
   property of the source data, not a shortcut taken for convenience.
 - Routing/geocoding use free public demo instances
   ([OSRM](http://project-osrm.org/) demo server,
-  [Nominatim](https://nominatim.org/)) which are rate-limited and explicitly
+  [Photon](https://photon.komoot.io/)) which are rate-limited and explicitly
   intended for light/demo use, not production traffic — appropriate for this
   assessment, but I'd self-host or switch to a paid provider (OpenRouteService,
   Mapbox, Google) for production. The adapter pattern in `services/` makes that

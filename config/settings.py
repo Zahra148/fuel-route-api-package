@@ -151,6 +151,7 @@ REST_FRAMEWORK = {
 # For production, self-host OSRM/Nominatim or switch to a commercial provider
 # (e.g. OpenRouteService, Mapbox, Google) by changing the URLs/adapter below.
 NOMINATIM_BASE_URL = os.environ.get("NOMINATIM_BASE_URL", "https://nominatim.openstreetmap.org")
+PHOTON_BASE_URL = os.environ.get("PHOTON_BASE_URL", "https://photon.komoot.io/api/")
 OSRM_BASE_URL = os.environ.get("OSRM_BASE_URL", "https://router.project-osrm.org")
 MAP_HTTP_USER_AGENT = os.environ.get(
     "MAP_HTTP_USER_AGENT", "fuel-route-api-assessment (contact: set MAP_HTTP_CONTACT_EMAIL in .env)"
